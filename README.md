@@ -1,105 +1,90 @@
-# HackOverflow — Campus Management System
+# UniNexus — Unified Campus Resource & Event Management
 
-<div align="center">
-  <h3>Unified Campus Resource & Event Management Platform</h3>
-  <p>Microservices-based architecture for high-performance scheduling and real-time collaboration.</p>
-</div>
+Frontend prototype (React + TypeScript + Vite) for managing campus resources,
+events, clubs, and bookings. State is held in memory with mock seed data —
+there is no backend in this repository yet.
 
----
+> **Honest scope:** This is a UI/state prototype built for a hackathon-style
+> demo. It does **not** include a Go scheduler, a Node.js API, PostgreSQL,
+> Docker, Nginx, or Socket.io. Login is a mock role picker persisted to
+> `localStorage`. See [Limitations](#limitations) below.
 
-## Overview
+## What it does
 
-**HackOverflow** is a comprehensive campus management system designed to streamline the scheduling of resources (labs, auditoriums, classrooms) and events. It solves common conflicts and data consistency issues through a robust **Microservices Architecture**.
+- **Role-based views** — pick Admin / Organizer / Student at login:
+  - Students are routed to Events; Resources is hidden from them.
+  - Admins/Organizers get a Dashboard (Recharts pie chart), Events, Resources, Clubs, Chat.
+- **Events** — create events, draft → pending → approved/rejected lifecycle,
+  multi-resource selection (`locationResourceIds` in `types.ts`).
+- **Resources & bookings** — room/lab/hall/equipment resources, add/remove
+  resources, create bookings (`components/Resources.tsx`).
+- **Clubs** — list clubs with members/leads (`components/Clubs.tsx`).
+- **Chat** — per-event channels; approving an event auto-posts a welcome
+  message into that event's channel (`services/store.ts`).
+- **Gemini helpers** (`services/geminiService.ts`, optional):
+  - `generateEventDescription` — turns a title + rough notes into a ≤150-word
+    event description (used in `components/Events.tsx`).
+  - `recommendResource` — defined but not yet wired into the UI; asks Gemini
+    to pick the best single resource for a requirement.
 
-The system features a high-performance **Go-based Scheduler** for conflict detection, a flexible **Node.js API** for business logic, and a dynamic **React Frontend** with a custom-built calendar engine.
+## Tech stack (actual)
 
-## Key Features
+| Layer | Used here |
+|---|---|
+| Framework | React 19, React Router (`HashRouter`) |
+| Build | Vite 6, TypeScript ~5.8 |
+| Styling | Tailwind CSS (CDN script in `index.html`) + custom CSS |
+| Charts / icons | Recharts, lucide-react |
+| Dates | date-fns |
+| AI (optional) | `@google/genai` — Gemini, needs `GEMINI_API_KEY` |
+| State | Custom hook `useStore()` (`services/store.ts`), React state only |
 
--   **Microservices Ecosystem**: Decoupled services for API (Node.js) and Scheduling (Go), ensuring scalability and fault tolerance.
--   **Multi-Resource Orchestration**: Capable of booking multiple venues (e.g., Auditorium + Computer Lab) for a single event with **atomic conflict validation** across all resources.
--   **High-Resolution Conflict Detection**: Uses **Partitioned Interval Trees** in Go (one tree per resource) to process 500+ concurrent overlapping booking queries in under 10ms.
--   **Real-time Collaboration**: Integrated **Socket.io** to enable instant peer-to-peer chat and team communication.
--   **Custom Calendar Engine**: A scratch-built drag-and-drop interface in React for intuitive time-slot selection and resource visualization.
--   **Optimized Data Flow**: Efficient Nginx Reverse Proxy routing and atomic database transactions using PostgreSQL.
+## Project structure
 
-## Tech Stack
-
-### Frontend
--   **Framework**: React (Vite)
--   **Styling**: TailwindCSS
--   **State/Interactions**: Framer Motion, Socket.io Client
--   **Visualization**: Recharts, Custom Calendar Components
-
-### Backend API
--   **Runtime**: Node.js
--   **Framework**: Express.js
--   **Database**: PostgreSQL (via Prisma ORM)
--   **Authentication**: JWT, BCrypt
--   **Real-time**: Socket.io
-
-### Scheduler Service
--   **Language**: Go (Golang)
--   **Framework**: Fiber
--   **Algorithm**: Interval Trees for overlapping time query optimization
-
-### DevOps & Infrastructure
--   **Containerization**: Docker & Docker Compose
--   **Proxy**: Nginx
--   **Database**: PostgreSQL
-
-## Architecture
-
-```mermaid
-graph TD
-    Client["Client (React)"] <-->|WebSocket/HTTP| Nginx[Nginx Reverse Proxy]
-    Nginx <-->|/api| NodeService[Node.js API Service]
-    Nginx <-->|/scheduler| GoService[Go Scheduler Service]
-    
-    NodeService -->|Read/Write| DB[(PostgreSQL)]
-    GoService -->|Read-Only/Validation| DB
-    
-    NodeService <-->|Sync| GoService
+```
+App.tsx               Routes + role gate
+types.ts              User / Club / Event / Resource / Booking / ChatMessage
+constants.ts          Mock seed data (users, clubs, resources, events, bookings)
+services/
+  store.ts            In-memory store hook; mock login via localStorage
+  geminiService.ts    Gemini description + resource-recommendation helpers
+components/
+  Dashboard.tsx  Events.tsx  Resources.tsx  Clubs.tsx
+  Chat.tsx  Layout.tsx  Login.tsx  Common.tsx
+  ui/                 Badge, Button, Card, Input, Modal, StatCard, Typography
 ```
 
-## Getting Started
+## Getting started
 
-### Prerequisites
--   **Docker** & **Docker Compose**
--   **Node.js** (v18+)
--   **Go** (v1.21+)
+Prerequisites: Node.js 18+.
 
-### Installation
+```bash
+git clone https://github.com/Dhanush-sai-reddy/Unified-campus-resource-and-event-management.git
+cd Unified-campus-resource-and-event-management
+npm install
+npm run dev          # Vite dev server on http://localhost:3000
+```
 
-1.  **Clone the repository**
-    ```bash
-    git clone https://github.com/Dhanush-sai-reddy/hackoverflow.git
-    cd hackoverflow/campus-system
-    ```
+Build / preview:
 
-2.  **Environment Setup**
-    Copy the example environment files:
-    ```bash
-    cp .env.example .env
-    ```
+```bash
+npm run build
+npm run preview
+```
 
-3.  **Run with Docker (Recommended)**
-    Build and start all services via Docker Compose:
-    ```bash
-    docker-compose up --build
-    ```
-    This will spin up the Postgres DB, API, Scheduler, and Frontend containers.
+Optional Gemini features: copy your key into a `.env` file as
+`GEMINI_API_KEY=...` (read via `vite.config.ts`). Without it, the app still
+runs — the AI helpers return/ show "API Key missing."
 
-4.  **Local Development**
-    If running services individually:
-    
-    *   **Database**: `docker-compose up -d postgres`
-    *   **API**: `cd api && npm install && npm run dev`
-    *   **Scheduler**: `cd scheduler && go run main.go`
-    *   **Frontend**: `cd web && npm install && npm run dev`
+## Limitations
 
-### Access
--   **Frontend**: http://localhost:5173
--   **API Endpoints**: http://localhost:3000
+- No backend, database, auth, or API calls — all data is mock seed data in
+  `constants.ts` and lost on page reload (except the mock login user).
+- No conflict detection on bookings, no real-time transport (chat is local
+  React state only), no tests.
+- Tailwind is loaded from CDN for the prototype; a production setup should
+  install it via PostCSS.
 
 ## License
-MIT License.
+
+MIT
