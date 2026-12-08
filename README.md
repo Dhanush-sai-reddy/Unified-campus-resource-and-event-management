@@ -1,89 +1,87 @@
 # UniNexus — Unified Campus Resource & Event Management
 
-Frontend prototype (React + TypeScript + Vite) for managing campus resources,
-events, clubs, and bookings. State is held in memory with mock seed data —
-there is no backend in this repository yet.
+Campus resource/event management system with a React frontend, a Node.js API,
+and a Go scheduler service. Built as a hackathon project — read the
+[Limitations](#limitations) section before judging what's production-ready.
 
-> **Honest scope:** This is a UI/state prototype built for a hackathon-style
-> demo. It does **not** include a Go scheduler, a Node.js API, PostgreSQL,
-> Docker, Nginx, or Socket.io. Login is a mock role picker persisted to
-> `localStorage`. See [Limitations](#limitations) below.
+> **README policy:** Only claims verified in the code in this repo are stated
+> below. No benchmarks, SLA, or infrastructure claims without a file to point to.
 
-## What it does
+## What's in the repo
 
-- **Role-based views** — pick Admin / Organizer / Student at login:
-  - Students are routed to Events; Resources is hidden from them.
-  - Admins/Organizers get a Dashboard (Recharts pie chart), Events, Resources, Clubs, Chat.
-- **Events** — create events, draft → pending → approved/rejected lifecycle,
-  multi-resource selection (`locationResourceIds` in `types.ts`).
-- **Resources & bookings** — room/lab/hall/equipment resources, add/remove
-  resources, create bookings (`components/Resources.tsx`).
-- **Clubs** — list clubs with members/leads (`components/Clubs.tsx`).
-- **Chat** — per-event channels; approving an event auto-posts a welcome
-  message into that event's channel (`services/store.ts`).
-- **Gemini helpers** (`services/geminiService.ts`, optional):
-  - `generateEventDescription` — turns a title + rough notes into a ≤150-word
-    event description (used in `components/Events.tsx`).
-  - `recommendResource` — defined but not yet wired into the UI; asks Gemini
-    to pick the best single resource for a requirement.
-
-## Tech stack (actual)
-
-| Layer | Used here |
+| Path | What it is |
 |---|---|
-| Framework | React 19, React Router (`HashRouter`) |
-| Build | Vite 6, TypeScript ~5.8 |
-| Styling | Tailwind CSS (CDN script in `index.html`) + custom CSS |
-| Charts / icons | Recharts, lucide-react |
-| Dates | date-fns |
-| AI (optional) | `@google/genai` — Gemini, needs `GEMINI_API_KEY` |
-| State | Custom hook `useStore()` (`services/store.ts`), React state only |
+| `App.tsx`, `components/`, `types.ts`, `constants.ts` | React 19 + Vite + TypeScript frontend (HashRouter) |
+| `services/store.ts` | In-memory mock store (seed data from `constants.ts`) — **this is what the UI currently runs on** |
+| `services/api.ts` | Typed API client for the backend (`VITE_API_URL`, JWT from `localStorage`); used when `VITE_USE_MOCKS !== 'true'` — not yet fully wired into every screen |
+| `services/geminiService.ts` | Optional Gemini helpers: event-description generation (used in `Events.tsx`) and a resource-recommendation function (defined, not yet called from UI) |
+| `api/` | Node.js/Express API: auth (JWT + bcryptjs), users, clubs, events, resources, notifications, chat + Socket.io rooms, Prisma → PostgreSQL (`api/prisma/schema.prisma`) |
+| `scheduler/` | Go/Fiber service: resource & booking CRUD, per-resource interval-tree overlap checks (`scheduler/pkg/interval/`) loaded from Postgres at startup |
 
-## Project structure
+Frontend features: role picker login (Admin / Organizer / Student — mock,
+see Limitations), Dashboard with Recharts chart, Events with
+draft→pending→approved lifecycle, Resources/bookings, Clubs, and per-event
+chat channels (approving an event posts a welcome message, `services/store.ts`).
 
-```
-App.tsx               Routes + role gate
-types.ts              User / Club / Event / Resource / Booking / ChatMessage
-constants.ts          Mock seed data (users, clubs, resources, events, bookings)
-services/
-  store.ts            In-memory store hook; mock login via localStorage
-  geminiService.ts    Gemini description + resource-recommendation helpers
-components/
-  Dashboard.tsx  Events.tsx  Resources.tsx  Clubs.tsx
-  Chat.tsx  Layout.tsx  Login.tsx  Common.tsx
-  ui/                 Badge, Button, Card, Input, Modal, StatCard, Typography
-```
+## Tech stack (verified in manifests)
 
-## Getting started
+- **Frontend:** React 19, React Router, Vite 6, TypeScript ~5.8, Tailwind CSS
+  (CDN in `index.html`), Recharts, lucide-react, date-fns, `@google/genai`
+- **API (`api/package.json`):** Express 4, Prisma 5, PostgreSQL, Socket.io 4,
+  jsonwebtoken, bcryptjs, cors, simple-git (audit service in
+  `api/src/services/gitAudit.ts`)
+- **Scheduler (`scheduler/go.mod`):** Go 1.21, Fiber v2, pgx v5, godotenv
 
-Prerequisites: Node.js 18+.
+There are **no** Docker, Docker Compose, or Nginx files in this repo.
+
+## Running it
+
+Prerequisites: Node.js 18+, Go 1.21+, PostgreSQL.
 
 ```bash
 git clone https://github.com/Dhanush-sai-reddy/Unified-campus-resource-and-event-management.git
 cd Unified-campus-resource-and-event-management
+
+# Frontend only (mock mode — works with no backend)
 npm install
-npm run dev          # Vite dev server on http://localhost:3000
+npm run dev            # http://localhost:3000
 ```
 
-Build / preview:
+Backend (optional — the UI's mock store does not need it):
 
 ```bash
-npm run build
-npm run preview
+# API
+cp api/.env.example api/.env   # set DATABASE_URL, JWT_SECRET
+cd api && npm install && npx prisma generate && npx prisma db push && npm run dev
+# listens on PORT (default 5000 in code, 3001 in .env.example)
+
+# Scheduler
+cp scheduler/.env.example scheduler/.env   # set DATABASE_URL
+cd scheduler && go run .           # default port 3002
 ```
 
-Optional Gemini features: copy your key into a `.env` file as
-`GEMINI_API_KEY=...` (read via `vite.config.ts`). Without it, the app still
-runs — the AI helpers return/ show "API Key missing."
+Optional Gemini: set `GEMINI_API_KEY` in a root `.env` (see `vite.config.ts`).
+Without it the app still runs; AI helpers report the key is missing.
 
-## Limitations
+The API base URL for `services/api.ts` is `VITE_API_URL`
+(default `http://localhost:5000`).
 
-- No backend, database, auth, or API calls — all data is mock seed data in
-  `constants.ts` and lost on page reload (except the mock login user).
-- No conflict detection on bookings, no real-time transport (chat is local
-  React state only), no tests.
-- Tailwind is loaded from CDN for the prototype; a production setup should
-  install it via PostCSS.
+## Limitations (honest list)
+
+- **Frontend runs on mock data by default.** Login is a role picker persisted
+  to `localStorage` (`services/store.ts`); there is no real auth, persistence,
+  or conflict detection in the UI. The API client in `services/api.ts` exists
+  but screens are not all migrated to it.
+- **Backend is present but unverified end-to-end.** No tests in the repo; the
+  Express API and Go scheduler have not been run together as a packaged
+  system here. `scheduler/.env.example` defaults to port 3002; the API's
+  `.env.example` port (3001) differs from its code default (5000) — set
+  `PORT` explicitly.
+- **No performance numbers.** The interval tree exists
+  (`scheduler/pkg/interval/tree.go`); claims like query latency would need a
+  benchmark run — none is included.
+- Tailwind via CDN, placeholder JWT secret in `.env.example` (rotate before
+  any real deployment), no Docker/Nginx despite earlier README drafts.
 
 ## License
 
